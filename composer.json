@@ -22,7 +22,7 @@
         }
     ],
     "require": {
-        "php": "^8.4",
+        "php": "^8.3",
         "ext-curl": "*",
         "ext-dom": "*",
         "ext-json": "*",
@@ -40,7 +40,7 @@
     "require-dev": {
         "flightphp/tracy-extensions": "^0.3",
         "phpstan/phpstan": "^2.3.4",
-        "phpunit/phpunit": "^13.4.5"
+        "phpunit/phpunit": "^12.5"
     },
     "autoload": {
         "psr-4": {
@@ -59,7 +59,7 @@
         "process-timeout": 0,
         "sort-packages": true,
         "platform": {
-            "php": "8.4.1"
+            "php": "8.3.0"
         }
     },
     "scripts": {

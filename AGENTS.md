@@ -214,7 +214,7 @@ composer check
 
 ## PHP version
 
-**PHP 8.4+** is required (`composer.json` `"php": "^8.4"`, with `config.platform.php` pinned to 8.4.1 so the lock file stays installable on 8.4 hosts).
+**PHP 8.3+** is required (`composer.json` `"php": "^8.3"`, with `config.platform.php` pinned to 8.3.0 so the lock file stays installable on 8.3 hosts). Do not use 8.4-only features (property hooks, asymmetric visibility, `array_find`/`array_any`/`array_all`, `new Foo()->bar()` without parens); PHPStan checks against `phpVersion: 80300`.
 
 ---
 
