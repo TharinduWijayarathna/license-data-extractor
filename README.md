@@ -32,7 +32,7 @@ adds it twice.
 
 ## Requirements
 
-- PHP **8.4+** with `curl`, `zip`, `dom` and `pdo_sqlite` (or `pdo_mysql`)
+- PHP **8.3+** with `curl`, `zip`, `dom` and `pdo_sqlite` (or `pdo_mysql`)
 - Composer
 - A Gemini API key: free from [Google AI Studio](https://aistudio.google.com)
 - Node.js only if you change the UI styles
