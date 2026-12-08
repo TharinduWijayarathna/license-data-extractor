@@ -74,7 +74,7 @@ class LicenceAgentTest extends TestCase
         touch($this->root . '/incoming/good.pdf');
 
         $extractor = $this->fakeExtractor([
-            'bad.pdf' => new RuntimeException('Gemini API request failed (HTTP 429)'),
+            'bad.pdf' => new RuntimeException('Ollama request failed (HTTP 500)'),
             'good.pdf' => [self::raw('LCS/VEN/9/2026', '0009/26/N')],
         ]);
 
@@ -84,7 +84,7 @@ class LicenceAgentTest extends TestCase
         $this->assertSame(1, $summary['added']);
         $this->assertFileExists($this->root . '/incoming/bad.pdf');
         $this->assertFileExists($this->root . '/processed/good.pdf');
-        $this->assertStringContainsString('ERROR bad.pdf: Gemini API request failed', (string) file_get_contents($this->root . '/agent.log'));
+        $this->assertStringContainsString('ERROR bad.pdf: Ollama request failed', (string) file_get_contents($this->root . '/agent.log'));
     }
 
     public function testExistingWorkbookRowsAreNotDuplicatedOnLaterRuns(): void

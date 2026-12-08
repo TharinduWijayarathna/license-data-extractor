@@ -109,8 +109,8 @@ class ApiController
      */
     public function process(): void
     {
-        if (!$this->register->hasGeminiKey()) {
-            $this->error(503, 'extraction_not_configured', 'Document extraction is not configured on the server (GEMINI_API_KEY is missing).');
+        if (!$this->register->isExtractionConfigured()) {
+            $this->error(503, 'extraction_not_configured', 'Document extraction is not configured on the server (OLLAMA_MODEL is missing).');
             return;
         }
 

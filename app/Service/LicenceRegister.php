@@ -76,9 +76,14 @@ class LicenceRegister
         return (string) $this->config->get('licences.master_xlsx', '');
     }
 
-    public function hasGeminiKey(): bool
+    public function isExtractionConfigured(): bool
     {
-        return LicenceAgentFactory::hasApiKey($this->config);
+        return LicenceAgentFactory::isConfigured($this->config);
+    }
+
+    public function extractionModel(): string
+    {
+        return LicenceAgentFactory::model($this->config);
     }
 
     /**

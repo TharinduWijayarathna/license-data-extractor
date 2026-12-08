@@ -106,7 +106,7 @@ final class LicenceAgent
             throw new RuntimeException('Document is no longer in the incoming folder.');
         }
 
-        // The slow part (the Gemini call) runs outside the workbook lock
+        // The slow part (the model call) runs outside the workbook lock
         $records = [];
         foreach ($this->extractor->extract($path) as $raw) {
             $record = $this->normalizer->normalize($raw);

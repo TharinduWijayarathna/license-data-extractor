@@ -10,7 +10,7 @@ use Throwable;
  * Runs queued extraction jobs through the agent.
  *
  * Callers hold the agent's processor lock while draining, so only one worker
- * talks to Gemini at a time (keeps within free-tier rate limits).
+ * talks to Ollama at a time (a local model handles one document at a time best).
  */
 final class LicenceWorker
 {
