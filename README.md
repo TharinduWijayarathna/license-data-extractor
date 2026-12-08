@@ -1,8 +1,9 @@
 # Licence Register
 
-Turns Sri Lankan vendor licence documents (`.docx` / `.pdf`, including scans) into one clean Excel
-register. Each document is read by the Gemini API, the business rules are applied in PHP, and every
-licence becomes a row in `Master_Licences.xlsx`, with no copy-typing.
+Turns Sri Lankan vendor licence documents (`.docx` / `.doc` / `.pdf`) into one clean Excel register. Each
+document is read by a **local AI model through [Ollama](https://ollama.com)** (default `qwen3.5:4b`;
+no paid API and no data leaves the machine), the business rules are applied in PHP, and every licence
+becomes a row in `Master_Licences.xlsx`, with no copy-typing.
 
 | Column | Example | Rule |
 |---|---|---|
@@ -21,20 +22,62 @@ adds it twice.
 
 - **Web dashboard**: drop documents in, watch them get extracted, filter the register, see which
   licences have expired or expire within 90 days, and download the workbook.
-- **Job queue**: every document is a job with automatic retries (back-off for Gemini rate limits),
+- **Job queue**: every document is a job with automatic retries (back-off when the model server is busy or down),
   a live status in the dashboard, and a **Retry** button for documents that failed.
 - **REST API**: upload documents, start processing, poll the status and download the workbook from
   another system such as Power Automate, protected by API keys. See **[docs/API.md](docs/API.md)**.
 - **Unattended mode**: a daily scheduled run or an always-on worker processes anything placed in the
   incoming folder.
-- **Accurate by design**: Gemini only reads facts off the page, using a strict JSON schema; all
-  formatting rules are applied in PHP (`App\Service\LicenceNormalizer`), so output is consistent.
+- **Accurate by design**: the model only reads facts off the page, using a strict JSON schema. Facts
+  the licence states in fixed wording (exclusions, wired/wireless, effective date, districts named in
+  an address) are read from the text by rules (`App\Service\LicenceTextFacts`) rather than trusted to a
+  small model, and all formatting rules are applied in PHP (`App\Service\LicenceNormalizer`).
+
+### Accuracy of the small local model
+
+`qwen3.5:4b` (about 3–4 s per document on a laptop) reads licence numbers, file numbers and names
+reliably. `qwen3.5:0.8b` is about three times faster (`OLLAMA_MODEL=qwen3.5:0.8b`), but less accurate.
+
+The model is not trusted with facts it can get wrong. Whenever the document has text (`.docx`, `.doc`, and PDFs
+that are not scans), the app reads these by rule (`LicenceTextFacts`), and they override the model. A document
+holding several licences is split at each licence number, and each licence is checked against its own part:
+
+- **Effective date, wired/wireless and exclusions** come from the printed wording.
+- **Addresses** are read from the lines between the activities clause and the closing date. The printed
+  version replaces the model's when both list the same premises with only small slips, such as a dropped letter.
+  It also replaces it when the model missed a premises, provided every printed address ends in a known place.
+- **Districts** come from the last part of each address. That part is either a district (`…, MATARA.`,
+  `…, COLOMBO 11.`) or a town looked up in a table of about 2,200 Sri Lankan towns
+  (`resources/data/sri_lanka_towns.php`). The table is built from two public lists: GeoNames postal codes
+  and a city list. A town counts as confirmed only when both lists put it in the same district.
+
+Anything not certain is still filled in, and the row gets a warning under **Activity** saying what to check:
+
+- *District from a town in only one town list*: the town is in only one list, or the lists disagree.
+- *District guessed by the model*: the town is in neither list, or appears in several districts (e.g. Kottawa).
+- *More premises are listed in an attachment*: the licence says "OUTLETS ARE ATTACHED HEREWITH".
+- *The licence seems to list N premises but M address(es) were read*: the address count does not match.
+- *Could not find this licence on its own in the text*: in a multi-licence document, its number was not found.
+- *Read from page images (a scanned PDF)*: there is no text to check against, so check every field.
+
+Tested end to end (upload → queue → workbook): 18 `.docx` and 2 `.doc` real licences, plus text PDFs, a
+scanned PDF and a three-licence `.docx`. Every field of all 27 rows was right. The rows that needed checking
+(towns in one list, the attachment note, the scan) carried a warning.
+
+To refresh the town table, download the sources named at the top of
+`resources/data/build_sri_lanka_towns.php` and run it.
 
 ## Requirements
 
 - PHP **8.3+** with `curl`, `zip`, `dom` and `pdo_sqlite` (or `pdo_mysql`)
 - Composer
-- A Gemini API key: free from [Google AI Studio](https://aistudio.google.com)
+- [Ollama](https://ollama.com) running locally (or on a reachable server) with the model pulled:
+  `ollama pull qwen3.5:4b`
+- To read **PDFs**: [Ghostscript](https://ghostscript.com) (`brew install ghostscript` /
+  `apt install ghostscript`), which reads a PDF's text, plus the PHP `imagick` extension for scanned PDFs,
+  whose pages are rendered to images for the vision model. Without them, PDFs fail with a clear message.
+- To read old **`.doc`** files: macOS's built-in `textutil`, or LibreOffice / antiword on Linux
+  (`apt install antiword`). Without one, `.doc` files fail with a clear message; `.docx` needs nothing extra.
 - Node.js only if you change the UI styles
 
 ## Getting started
@@ -44,7 +87,8 @@ git clone https://github.com/TharinduWijayarathna/license-data-extractor.git
 cd license-data-extractor
 composer install
 cp app/config/config_sample.php app/config/config.php
-cp .env.example .env            # then set GEMINI_API_KEY=...
+cp .env.example .env            # defaults use Ollama at http://localhost:11434 with qwen3.5:4b
+ollama pull qwen3.5:4b          # once
 php runway migrate              # creates the job queue table (SQLite by default)
 composer start                  # → http://localhost:8000
 ```
@@ -54,20 +98,21 @@ Upload a document on the dashboard, and the row appears in the register a few se
 ## How processing works
 
 ```
-upload / API / folder ──► incoming/ ──► job queue ──► processor ──► Gemini ──► rules ──► Master_Licences.xlsx
+upload / API / folder ──► incoming/ ──► job queue ──► processor ──► Ollama (local) ──► rules ──► Master_Licences.xlsx
                                   (database)    (one at a time)                     document → processed/
 ```
 
 1. **Documents arrive** in `storage/licences/incoming/`: uploaded on the dashboard, sent to the
    API, or copied into the folder directly.
 2. **Each document becomes a job** in the `licence_jobs` table: *queued → processing → done*.
-3. **A processor works through the queue**, one document at a time (about 3 seconds each). Only one
-   processor runs at once; a lock file guarantees it, so the scheduler, the worker and the dashboard
-   never clash and never exceed Gemini's rate limits.
+3. **A processor works through the queue**, one document at a time (3–4 seconds each with
+   `qwen3.5:4b`). Only one processor runs at once; a lock file guarantees it, so the scheduler, the
+   worker and the dashboard never clash or overload the model server.
 4. **Success**: the new rows are appended to the workbook (written atomically) and the document
    moves to `storage/licences/processed/`.
 5. **Failure**: the job is retried automatically (after 60 s, then 120 s, …, up to 3 attempts).
-   If it still fails, it is marked *failed* with the reason, the document stays in `incoming/`, and
+   Documents that can never be read (unsupported type, no text, a PDF that cannot be rendered, a `.doc` with no converter) fail
+   at once without retries. If it still fails, it is marked *failed* with the reason, the document stays in `incoming/`, and
    you can press **Retry** on the dashboard once the problem is fixed. Every outcome is logged to
    `app/log/licence_agent.log` and shown under **Activity**.
 
@@ -123,7 +168,7 @@ For automations (Power Automate, scripts, other systems). Every request needs an
 
 | Endpoint | What it does |
 |---|---|
-| `POST /api/v1/documents` | Upload one or many `.pdf` / `.docx` files (multipart or JSON base64) |
+| `POST /api/v1/documents` | Upload one or many `.pdf` / `.docx` / `.doc` files (multipart or JSON base64) |
 | `POST /api/v1/process` | Start processing everything uploaded; returns at once (202) |
 | `GET /api/v1/status` | Per-document state and `ready: true` once the workbook can be downloaded |
 | `GET /api/v1/workbook` | The `.xlsx`, or `409` with an explanation while documents are still processing |
@@ -134,13 +179,13 @@ written for people who have never used an API.
 
 ## Configuration
 
-Set these in `.env`; defaults live in `app/config/config.php` (`gemini.*`, `licences.*`).
+Set these in `.env`; defaults live in `app/config/config.php` (`ollama.*`, `licences.*`).
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | (none) | **Required** to extract documents |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Where Ollama listens |
+| `OLLAMA_MODEL` | `qwen3.5:4b` | Model to extract with; must be pulled, and read images for scanned PDFs |
 | `API_KEYS` | (none) | Comma-separated keys for the REST API; empty disables it. Generate: `php -r "echo bin2hex(random_bytes(32));"` |
-| `GEMINI_MODEL` | `gemini-3.8-flash` | Pinned model; `thinking_level` is `low` (fast and accurate for extraction) |
 | `LICENCE_INCOMING_DIR` | `storage/licences/incoming` | Documents waiting to be processed |
 | `LICENCE_PROCESSED_DIR` | `storage/licences/processed` | Documents already processed |
 | `LICENCE_MASTER_XLSX` | `storage/licences/Master_Licences.xlsx` | The register workbook |
@@ -176,8 +221,13 @@ app/
                  ApiController: REST API (/api/v1)
   Middleware/    CSRF protection, API key check, security headers
   Service/       the pipeline:
-                   GeminiLicenceExtractor  document → raw facts (Gemini, JSON schema)
-                   DocxTextExtractor       .docx → text (Gemini cannot read Word files)
+                   OllamaLicenceExtractor  document → raw facts (local Ollama model, JSON schema)
+                   LicenceTextFacts        fixed-wording facts read from the text by rules
+                   TownDistricts           town → district table (resources/data)
+                   DocxTextExtractor       .docx → text
+                   DocTextExtractor        .doc → text (textutil / LibreOffice / antiword)
+                   PdfPageRenderer         .pdf → text (Ghostscript), or page images for scans (Imagick)
+                   CommandRunner           runs those converters without a shell
                    LicenceNormalizer       business rules → LicenceRecord
                    MasterWorkbook          Excel register (PhpSpreadsheet)
                    LicenceAgent            processes one document / a batch, locking
@@ -191,12 +241,16 @@ docs/            API.md: REST API and Power Automate guide
 migrations/      SQL migrations (SQLite + MySQL pairs)
 public/          web root: index.php, built CSS, fonts, JS
 resources/css/   Tailwind source
+resources/data/  Town-to-district table and the script that builds it
 storage/licences incoming/, processed/, Master_Licences.xlsx (not committed)
 tests/           PHPUnit tests
 ```
 
 Built with [Flight](https://docs.flightphp.com) (PHP micro-framework), Twig, PhpSpreadsheet,
-Tailwind CSS and the Gemini API.
+Tailwind CSS and [Ollama](https://ollama.com).
+
+Town-to-district data: [GeoNames](https://www.geonames.org) postal codes (CC BY 4.0) and
+[sri-lanka-provinces-districts-cities](https://github.com/madurapa/sri-lanka-provinces-districts-cities) (MIT).
 
 ## Development
 
@@ -217,5 +271,7 @@ npm run dev:css       # rebuild the CSS on save
   set. Serve it over HTTPS only, and give each integration its own key so it can be revoked alone.
 - All forms are CSRF-protected. Uploads are checked for extension, size and file signature, and
   stored outside the web root.
-- Keep `GEMINI_API_KEY` and `API_KEYS` in `.env` only; `.env`, `config.php`, the workbook, documents and logs are
+- Documents are processed by the local Ollama server and never sent to a third party. If Ollama
+  runs on another machine, keep it on a private network: its API has no authentication.
+- Keep `API_KEYS` in `.env` only; `.env`, `config.php`, the workbook, documents and logs are
   git-ignored. Set `APP_DEBUG=false` in production.
