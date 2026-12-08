@@ -37,7 +37,7 @@ class ApiController
     }
 
     /**
-     * POST /api/v1/documents: one or many .docx / .pdf files, either as
+     * POST /api/v1/documents: one or many .docx / .doc / .pdf files, either as
      * multipart/form-data (any field name) or as JSON with base64 contents.
      */
     public function upload(): void

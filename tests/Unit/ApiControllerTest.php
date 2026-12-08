@@ -57,7 +57,7 @@ class ApiControllerTest extends TestCase
         $this->assertSame(201, $response['status']);
         $this->assertSame(['licence one.pdf', 'scan.docx', 'pa.pdf'], $response['body']['uploaded']);
         $this->assertCount(3, $response['body']['errors']);
-        $this->assertStringContainsString('only .docx and .pdf', $response['body']['errors'][0]);
+        $this->assertStringContainsString('only .docx, .doc and .pdf', $response['body']['errors'][0]);
         $this->assertStringContainsString('base64', $response['body']['errors'][1]);
         $this->assertStringContainsString('"name" is required', $response['body']['errors'][2]);
         $this->assertSame('%PDF-1.7 one', file_get_contents($this->dir . '/incoming/licence one.pdf'));

@@ -16,7 +16,7 @@ use Throwable;
  */
 final class LicenceAgent
 {
-    public const EXTENSIONS = ['docx', 'pdf'];
+    public const EXTENSIONS = ['docx', 'doc', 'pdf'];
 
     /** @var LicenceExtractor */
     private $extractor;
@@ -241,7 +241,7 @@ final class LicenceAgent
         foreach (scandir($this->incomingDir) ?: [] as $entry) {
             $path = $this->incomingDir . DIRECTORY_SEPARATOR . $entry;
             $extension = strtolower(pathinfo($entry, PATHINFO_EXTENSION));
-            // "~$name.docx" are Word lock files; dotfiles are sync/system files
+            // "~$name.docx" / "~$name.doc" are Word lock files; dotfiles are sync/system files
             if ($entry[0] === '.' || strpos($entry, '~$') === 0 || !is_file($path)) {
                 continue;
             }

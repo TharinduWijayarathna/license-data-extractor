@@ -62,14 +62,23 @@ class LicenceInboxTest extends TestCase
         $this->assertSame(['api.pdf'], array_column($inbox->pending(), 'name'));
     }
 
+    public function testAcceptsWord97Documents(): void
+    {
+        $inbox = new LicenceInbox($this->dir, 1024);
+        $ole = "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" . str_repeat("\0", 24);
+
+        $this->assertSame('old.doc', $inbox->store('old.doc', $this->tmp($ole), UPLOAD_ERR_OK, strlen($ole), false));
+        $this->assertSame(['old.doc'], array_column($inbox->pending(), 'name'));
+    }
+
     /**
      * @return array<string,array{0:string,1:string,2:int,3:int,4:string}>
      */
     public static function rejectedUploads(): array
     {
         return [
-            'wrong extension' => ['notes.txt', 'hello', UPLOAD_ERR_OK, 5, 'only .docx and .pdf'],
-            'legacy .doc' => ['old.doc', "\xD0\xCF\x11\xE0", UPLOAD_ERR_OK, 4, 'only .docx and .pdf'],
+            'wrong extension' => ['notes.txt', 'hello', UPLOAD_ERR_OK, 5, 'only .docx, .doc and .pdf'],
+            'truncated .doc header' => ['old.doc', "\xD0\xCF\x11\xE0", UPLOAD_ERR_OK, 4, 'not a valid .doc'],
             'spoofed content' => ['fake.pdf', '<?php echo 1;', UPLOAD_ERR_OK, 13, 'not a valid .pdf'],
             'too large' => ['big.pdf', '%PDF-', UPLOAD_ERR_OK, 2048, 'must be under'],
             'php ini limit' => ['big.pdf', '', UPLOAD_ERR_INI_SIZE, 0, 'upload limit'],

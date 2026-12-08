@@ -200,7 +200,7 @@ class LicenceRegister
     }
 
     /**
-     * Delete the .docx / .pdf documents (and Word "~$" lock files) in a folder.
+     * Delete the .docx / .doc / .pdf documents (and Word "~$" lock files) in a folder.
      * Dotfiles such as the processor lock are left alone.
      */
     private function deleteDocuments(string $dir): int

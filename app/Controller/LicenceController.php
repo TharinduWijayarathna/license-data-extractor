@@ -104,7 +104,7 @@ class LicenceController
         }
 
         if ($stored === [] && $errors === []) {
-            $errors[] = 'Choose at least one .docx or .pdf file to upload.';
+            $errors[] = 'Choose at least one .docx, .doc or .pdf file to upload.';
         }
 
         $messages = [];
