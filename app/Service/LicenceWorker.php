@@ -107,8 +107,9 @@ final class LicenceWorker
 
             return ['status' => 'processed', 'added' => $result['added'], 'duplicates' => $result['duplicates']];
         } catch (Throwable $e) {
-            // A deleted document can never succeed; anything else gets retried with back-off
-            $retrying = $this->queue->fail($job['id'], $job['attempts'], $e->getMessage(), $missing);
+            // A deleted or unreadable document can never succeed; anything else gets retried with back-off
+            $permanent = $missing || $e instanceof UnreadableDocumentException;
+            $retrying = $this->queue->fail($job['id'], $job['attempts'], $e->getMessage(), $permanent);
             $this->agent->log(
                 $retrying ? 'WARN' : 'ERROR',
                 $job['file_name'] . ': ' . $e->getMessage()
