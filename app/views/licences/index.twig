@@ -4,105 +4,119 @@
 
 {% block header_actions %}
     {% if exists %}
-        <a class="btn btn-quiet" href="{{ base_url }}download">
-            <span class="hidden sm:inline">Download workbook</span><span class="sm:hidden">Download</span>
-            <span class="font-mono text-[11px] text-muted">.xlsx</span>
+        <a class="btn btn-secondary" href="{{ base_url }}download">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v8m0 0L5 7m3 3 3-3M3 13h10"/></svg>
+            <span class="hide-sm">Download workbook</span><span class="show-sm">Download</span>
+            <span class="meta">.xlsx</span>
         </a>
     {% endif %}
 {% endblock %}
 
 {% block body %}
 {% set in_flight = pending|filter(f => f.job and f.job.status != 'failed')|length %}
+{% set failed = pending|filter(f => f.job and f.job.status == 'failed')|length %}
 {% if queue_enabled and (in_flight > 0 or processing) %}
     <div data-poll="{{ base_url }}status" hidden></div>
 {% endif %}
 {# Thin progress line while an extraction request is running #}
-<div data-progress class="fixed inset-x-0 top-0 z-50 h-0.5 overflow-hidden bg-accent-soft" hidden>
-    <div class="h-full w-2/5 animate-run-progress bg-accent"></div>
-</div>
+<div data-progress class="progress" hidden><span></span></div>
 
 {% if flash %}
-    {% set ok = flash.type == 'ok' %}
-    <div role="status" data-dismissible class="mb-6 flex items-start gap-3 border-l-2 py-1 pl-4 {{ ok ? 'border-accent' : 'border-danger' }}">
-        <div class="flex-1 space-y-0.5 {{ ok ? 'text-ink' : 'text-danger' }}">
+    <div role="status" data-dismissible class="alert {{ flash.type == 'ok' ? 'alert-ok' : 'alert-error' }}">
+        <div class="alert-body">
             {% for message in flash.messages %}<p>{{ message }}</p>{% endfor %}
         </div>
-        <button type="button" data-dismiss class="text-[12px] text-muted underline-offset-2 hover:text-ink hover:underline">Dismiss</button>
+        <button type="button" data-dismiss class="link-btn">Dismiss</button>
     </div>
 {% endif %}
 
-<div class="mb-8 max-w-3xl">
-    <h1 class="text-[28px] leading-tight font-semibold tracking-tight">Vendor licence register</h1>
-    <p class="mt-2 text-[15px] leading-relaxed text-ink-2">
+<div class="page-head">
+    <h1>Vendor licence register</h1>
+    <p>
         {% if rows is empty %}
             No licences on file yet. Add documents to the inbox and run an extraction to start the workbook.
         {% else %}
-            <span class="font-medium text-ink">{{ rows|length }} licence{{ rows|length == 1 ? '' : 's' }}</span> on file.
-            {% if expiring_count == 0 %}
-                None expire in the next {{ expiry_warning_days }} days.
-            {% else %}
-                <span class="font-medium text-warn">{{ expiring_count }} {{ expiring_count == 1 ? 'needs' : 'need' }} attention</span> — expired or expiring within {{ expiry_warning_days }} days.
-            {% endif %}
+            Licences extracted from vendor documents and written to the master workbook.
             {% if updated_at %}Last updated {{ updated_at|date('j M Y, H:i') }}.{% endif %}
         {% endif %}
     </p>
 </div>
 
-<div class="grid grid-cols-[minmax(0,1fr)] items-start gap-8 lg:grid-cols-[300px_minmax(0,1fr)]">
+<div class="stats">
+    <div class="stat">
+        <p class="stat-label">Licences on file</p>
+        <p class="stat-value">{{ rows|length }}</p>
+        <p class="stat-note">{{ exists ? 'in the master workbook' : 'no workbook yet' }}</p>
+    </div>
+    <div class="stat{{ expiring_count > 0 ? ' is-warn' }}">
+        <p class="stat-label">Need attention</p>
+        <p class="stat-value">{{ expiring_count }}</p>
+        <p class="stat-note">expired or due within {{ expiry_warning_days }} days</p>
+    </div>
+    <div class="stat">
+        <p class="stat-label">In the inbox</p>
+        <p class="stat-value">{{ pending|length }}</p>
+        <p class="stat-note">
+            {% if in_flight > 0 %}{{ in_flight }} being processed
+            {% elseif processing %}processing now
+            {% elseif failed > 0 %}<span class="text-danger">{{ failed }} failed</span>
+            {% else %}waiting for extraction{% endif %}
+        </p>
+    </div>
+</div>
+
+<div class="dashboard">
 
     {# ---------------- Inbox + activity ---------------- #}
-    <aside class="space-y-6 lg:sticky lg:top-6">
-        <section class="panel">
-            <div class="flex items-baseline justify-between border-b border-line px-4 py-3">
-                <h2 class="eyebrow">Inbox</h2>
+    <aside class="sidebar">
+        <section class="card">
+            <div class="card-head">
+                <h2 class="card-title">Inbox</h2>
                 {% if processing %}
-                    <span class="flex items-center gap-1.5 font-mono text-[11px] text-accent">
-                        <span class="relative flex size-1.5"><span class="absolute inline-flex size-full animate-ping rounded-full bg-accent opacity-60"></span><span class="relative inline-flex size-1.5 rounded-full bg-accent"></span></span>
-                        processing
-                    </span>
+                    <span class="live">processing</span>
                 {% else %}
-                    <span class="font-mono text-[11px] text-muted">{{ pending|length }} waiting</span>
+                    <span class="meta">{{ pending|length }} waiting</span>
                 {% endif %}
             </div>
 
-            <form method="post" action="{{ base_url }}upload" enctype="multipart/form-data" data-busy="Uploading…" data-progress-trigger class="p-4">
+            <form method="post" action="{{ base_url }}upload" enctype="multipart/form-data" data-busy="Uploading…" data-progress-trigger class="card-body">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <label data-dropzone data-max-bytes="{{ max_upload_mb * 1048576 }}"
-                       class="relative block cursor-pointer rounded-md border border-dashed border-line-strong bg-paper px-4 py-5 text-center transition-colors hover:border-ink-2 data-[drag]:border-accent data-[drag]:bg-accent-soft">
-                    <input type="file" name="documents[]" accept=".docx,.doc,.pdf" multiple required class="absolute inset-0 cursor-pointer opacity-0">
-                    <span class="block font-medium">Drop licence documents</span>
-                    <span class="mt-0.5 block text-[12px] text-muted">or <span class="text-ink underline decoration-line-strong underline-offset-2">browse</span> · .docx, .doc or .pdf · {{ max_upload_mb }} MB max</span>
+                <label data-dropzone data-max-bytes="{{ max_upload_mb * 1048576 }}" class="dropzone">
+                    <input type="file" name="documents[]" accept=".docx,.doc,.pdf" multiple required>
+                    <svg class="dropzone-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+                    <span class="dropzone-title">Drop licence documents</span>
+                    <span class="dropzone-hint">or <u>browse</u> · .docx, .doc or .pdf · {{ max_upload_mb }} MB max</span>
                 </label>
-                <ul data-picked class="mt-3 space-y-1 empty:hidden"></ul>
-                <p data-form-error class="mt-3 text-[12px] text-danger" hidden></p>
+                <ul data-picked class="picked"></ul>
+                <p data-form-error class="form-error" hidden></p>
                 {# Files upload as soon as they are chosen; the button is the no-JS fallback #}
-                <button data-js-hidden class="btn btn-quiet mt-3 w-full" type="submit">Add to inbox</button>
+                <button data-js-hidden class="btn btn-secondary btn-block" type="submit">Add to inbox</button>
             </form>
 
             {% if pending is not empty %}
-                <ul class="max-h-60 overflow-y-auto border-t border-line">
+                <ul class="files">
                     {% for file in pending %}
                         {% set job = file.job %}
-                        <li class="flex items-start gap-3 border-b border-line px-4 py-2.5 last:border-b-0">
-                            <span class="w-9 shrink-0 pt-0.5 font-mono text-[10px] font-medium text-muted uppercase">{{ file.name|split('.')|last }}</span>
-                            <span class="min-w-0 flex-1">
-                                <span class="block truncate" title="{{ file.name }}">{{ file.name }}</span>
+                        <li class="file">
+                            <span class="file-ext">{{ file.name|split('.')|last }}</span>
+                            <span class="file-main">
+                                <span class="file-name" title="{{ file.name }}">{{ file.name }}</span>
                                 {% if not job %}
-                                    <span class="block font-mono text-[11px] text-faint">{{ (file.size / 1024)|round }} KB · {{ file.modified|date('j M H:i') }}</span>
+                                    <span class="file-status">{{ (file.size / 1024)|round }} KB · {{ file.modified|date('j M H:i') }}</span>
                                 {% elseif job.status == 'processing' %}
-                                    <span class="block font-mono text-[11px] text-accent">extracting…</span>
+                                    <span class="file-status is-active">extracting…</span>
                                 {% elseif job.status == 'queued' and job.available_at > now %}
-                                    <span class="block font-mono text-[11px] text-warn" title="{{ job.error }}">retry in {{ job.available_at - now }}s · attempt {{ job.attempts + 1 }} of {{ max_attempts }}</span>
+                                    <span class="file-status is-warn" title="{{ job.error }}">retry in {{ job.available_at - now }}s · attempt {{ job.attempts + 1 }} of {{ max_attempts }}</span>
                                 {% elseif job.status == 'queued' %}
-                                    <span class="block font-mono text-[11px] text-muted">queued</span>
+                                    <span class="file-status is-queued">queued</span>
                                 {% elseif job.status == 'failed' %}
-                                    <span class="block text-[11px] leading-snug text-danger" title="{{ job.error }}">Failed after {{ job.attempts }} attempt{{ job.attempts == 1 ? '' : 's' }}: {{ job.error|length > 90 ? job.error|slice(0, 90) ~ '…' : job.error }}</span>
+                                    <span class="file-status is-failed" title="{{ job.error }}">Failed after {{ job.attempts }} attempt{{ job.attempts == 1 ? '' : 's' }}: {{ job.error|length > 90 ? job.error|slice(0, 90) ~ '…' : job.error }}</span>
                                 {% endif %}
                             </span>
                             {% if job and job.status == 'failed' %}
-                                <form method="post" action="{{ base_url }}jobs/{{ job.id }}/retry" class="shrink-0">
+                                <form method="post" action="{{ base_url }}jobs/{{ job.id }}/retry">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                    <button type="submit" class="text-[12px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink">Retry</button>
+                                    <button type="submit" class="link-btn">Retry</button>
                                 </form>
                             {% endif %}
                         </li>
@@ -110,40 +124,40 @@
                 </ul>
             {% endif %}
 
-            <div class="border-t border-line p-4">
+            <div class="card-foot">
                 {% set unqueued = pending|filter(f => not f.job)|length %}
                 <form method="post" action="{{ base_url }}process" data-busy="{{ queue_enabled ? 'Queuing…' : 'Extracting…' }}" data-progress-trigger>
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     {% if pending is empty %}
-                        <button class="btn btn-quiet w-full" type="submit" disabled>Inbox is empty</button>
+                        <button class="btn btn-secondary btn-block" type="submit" disabled>Inbox is empty</button>
                     {% elseif queue_enabled and unqueued == 0 %}
-                        <button class="btn btn-quiet w-full" type="submit" {{ not extraction_ready ? 'disabled' }}>{{ in_flight > 0 ? 'Queued — processing in background' : 'Nothing new to queue' }}</button>
+                        <button class="btn btn-secondary btn-block" type="submit" {{ not extraction_ready ? 'disabled' }}>{{ in_flight > 0 ? 'Queued — processing in background' : 'Nothing new to queue' }}</button>
                     {% else %}
                         {% set count = queue_enabled ? unqueued : pending|length %}
-                        <button class="btn btn-primary w-full" type="submit" {{ not extraction_ready ? 'disabled' }}>Extract {{ count }} document{{ count == 1 ? '' : 's' }}</button>
+                        <button class="btn btn-primary btn-block" type="submit" {{ not extraction_ready ? 'disabled' }}>Extract {{ count }} document{{ count == 1 ? '' : 's' }}</button>
                     {% endif %}
                 </form>
                 {% if not extraction_ready %}
-                    <p class="mt-3 text-[12px] text-danger">Set <code class="font-mono">OLLAMA_MODEL</code> in .env to enable extraction.</p>
+                    <p class="hint is-error">Set <code>OLLAMA_MODEL</code> in .env to enable extraction.</p>
                 {% else %}
-                    <p class="mt-3 font-mono text-[11px] leading-relaxed text-faint">{{ model }} via Ollama (local)<br>{{ queue_enabled ? 'queue: background worker' : 'queue off: run php runway migrate' }}</p>
+                    <p class="hint">{{ model }} via Ollama (local)<br>{{ queue_enabled ? 'queue: background worker' : 'queue off: run php runway migrate' }}</p>
                 {% endif %}
             </div>
         </section>
 
         <section>
-            <h2 class="eyebrow mb-3">Activity</h2>
+            <h2 class="section-title">Recent activity</h2>
             {% if activity is empty %}
-                <p class="text-[13px] text-muted">Nothing yet.</p>
+                <p class="empty-note">Nothing yet.</p>
             {% else %}
-                <ol class="space-y-3">
+                <ol class="timeline">
                     {% for entry in activity|slice(0, 8) %}
-                        <li class="grid grid-cols-[3.25rem_minmax(0,1fr)] gap-x-3">
-                            <time class="pt-px font-mono text-[11px] text-faint tabular-nums" {% if entry.time %}datetime="{{ entry.time|date('c') }}" title="{{ entry.time|date('j M Y, H:i:s') }}"{% endif %}>{{ entry.time ? entry.time|date('H:i') : '' }}</time>
-                            <div class="min-w-0">
-                                <p class="truncate text-[12px] text-ink" title="{{ entry.subject }}">{{ entry.subject }}</p>
+                        <li>
+                            <time {% if entry.time %}datetime="{{ entry.time|date('c') }}" title="{{ entry.time|date('j M Y, H:i:s') }}"{% endif %}>{{ entry.time ? entry.time|date('H:i') : '' }}</time>
+                            <div>
+                                <p class="timeline-subject" title="{{ entry.subject }}">{{ entry.subject }}</p>
                                 {% if entry.detail %}
-                                    <p class="text-[12px] {{ entry.level == 'error' ? 'text-danger' : (entry.level == 'warn' ? 'text-warn' : 'text-muted') }}">{{ entry.detail }}</p>
+                                    <p class="timeline-detail{{ entry.level == 'error' ? ' is-error' : (entry.level == 'warn' ? ' is-warn' : '') }}">{{ entry.detail }}</p>
                                 {% endif %}
                             </div>
                         </li>
@@ -154,63 +168,61 @@
     </aside>
 
     {# ---------------- Register ---------------- #}
-    <section class="panel min-w-0">
-        <div class="flex flex-col gap-3 border-b border-line px-5 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div class="flex items-baseline gap-3">
-                <h2 class="eyebrow">Register</h2>
-                <span data-count class="font-mono text-[11px] text-muted">{{ rows|length }} record{{ rows|length == 1 ? '' : 's' }}</span>
-            </div>
+    <section class="card">
+        <div class="card-head">
+            <h2 class="card-title">Register <span data-count class="meta">{{ rows|length }} record{{ rows|length == 1 ? '' : 's' }}</span></h2>
             {% if rows is not empty %}
-                <label class="flex items-center gap-2 rounded-md border border-line bg-paper px-2.5 focus-within:border-ink-2 sm:w-72">
-                    <input type="search" data-filter placeholder="Filter by name, number or district" aria-label="Filter records"
-                           class="h-8 w-full bg-transparent text-[13px] outline-none placeholder:text-faint">
-                    <kbd class="rounded border border-line-strong px-1 font-mono text-[10px] text-muted">/</kbd>
+                <label class="search">
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+                    <input type="search" data-filter placeholder="Filter by name, number or district" aria-label="Filter records">
+                    <kbd>/</kbd>
                 </label>
             {% endif %}
         </div>
 
         {% if rows is empty %}
-            <div class="px-5 py-20 text-center">
-                <p class="font-medium">The register is empty</p>
-                <p class="mt-1 text-muted">Extracted licences will be listed here and written to the workbook.</p>
+            <div class="empty">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+                <strong>The register is empty</strong>
+                <p>Extracted licences will be listed here and written to the workbook.</p>
             </div>
         {% else %}
-            <div class="hidden overflow-x-auto md:block">
-                <table class="w-full border-collapse text-left">
+            <div class="table-wrap">
+                <table class="table">
                     <thead>
-                        <tr class="border-b border-line text-[11px] font-medium tracking-[0.06em] text-muted uppercase">
-                            <th class="py-2.5 pr-4 pl-5 font-medium whitespace-nowrap">Licence</th>
-                            <th class="py-2.5 pr-4 font-medium">Licensee</th>
-                            <th class="py-2.5 pr-4 font-medium">Premises &amp; district</th>
-                            <th class="py-2.5 pr-4 font-medium">Type</th>
-                            <th class="py-2.5 pr-5 text-right font-medium whitespace-nowrap">Expires</th>
+                        <tr>
+                            <th>Licence</th>
+                            <th>Licensee</th>
+                            <th>Premises &amp; district</th>
+                            <th>Type</th>
+                            <th>Expires</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for row in rows %}
                             {% set type_parts = row.LicenceType|split(' excluding ') %}
-                            <tr data-record class="border-b border-line align-top transition-colors last:border-b-0 hover:bg-paper">
-                                <td class="py-3.5 pr-4 pl-5 whitespace-nowrap">
-                                    <span class="block font-mono text-[13px] font-medium">{{ row.VLNumber }}</span>
-                                    <span class="mt-0.5 block font-mono text-[11px] text-muted">{{ row.VLFileNumber }}</span>
+                            <tr data-record>
+                                <td class="nowrap">
+                                    <span class="vl">{{ row.VLNumber }}</span>
+                                    <span class="sub mono">{{ row.VLFileNumber }}</span>
                                 </td>
-                                <td class="min-w-36 py-3.5 pr-4 font-medium">{{ row.CompanyName }}</td>
-                                <td class="min-w-52 py-3.5 pr-4">
-                                    <span class="block leading-relaxed whitespace-pre-line text-ink-2">{{ row.Address1 }}</span>
-                                    {% if row.District %}<span class="mt-1 block text-[12px] text-muted">{{ row.District|title }}</span>{% endif %}
+                                <td class="col-name strong">{{ row.CompanyName }}</td>
+                                <td class="col-address">
+                                    <span class="address">{{ row.Address1 }}</span>
+                                    {% if row.District %}<span class="sub">{{ row.District|title }}</span>{% endif %}
                                 </td>
-                                <td class="py-3.5 pr-4 whitespace-nowrap">
-                                    <span class="font-mono text-[12px]">{{ type_parts[0]|split(',')|join(' · ') }}</span>
+                                <td>
+                                    <span class="chips">{% for part in type_parts[0]|split(',') %}<span class="chip">{{ part|trim }}</span>{% endfor %}</span>
                                     {% if type_parts[1] is defined %}
-                                        <span class="mt-0.5 block text-[12px] text-muted">excl. {{ type_parts[1]|split(',')|join(', ') }}</span>
+                                        <span class="sub">excl. {{ type_parts[1]|split(',')|join(', ') }}</span>
                                     {% endif %}
                                 </td>
-                                <td class="py-3.5 pr-5 text-right whitespace-nowrap">
-                                    <span class="font-mono text-[13px] tabular-nums {{ row.status == 'expired' ? 'text-danger line-through decoration-danger/40' : '' }}">{{ row.ExpireDate ?: '—' }}</span>
+                                <td class="nowrap">
+                                    <span class="expiry{{ row.status == 'expired' ? ' is-expired' }}">{{ row.ExpireDate ?: '—' }}</span>
                                     {% if row.status == 'expired' %}
-                                        <span class="mt-1 block text-[11px] font-medium text-danger">Expired</span>
+                                        <br><span class="badge badge-danger">Expired</span>
                                     {% elseif row.status == 'soon' %}
-                                        <span class="mt-1 ml-auto block w-fit rounded-sm bg-warn-soft px-1.5 text-[11px] font-medium text-warn">Expires soon</span>
+                                        <br><span class="badge badge-warn">Expires soon</span>
                                     {% endif %}
                                 </td>
                             </tr>
@@ -220,25 +232,29 @@
             </div>
 
             {# Phones: one stacked entry per licence #}
-            <ul class="divide-y divide-line md:hidden">
+            <ul class="records">
                 {% for row in rows %}
                     {% set type_parts = row.LicenceType|split(' excluding ') %}
-                    <li data-record class="px-5 py-4">
-                        <div class="flex items-baseline justify-between gap-3">
-                            <span class="font-mono text-[13px] font-medium">{{ row.VLNumber }}</span>
-                            <span class="font-mono text-[12px] tabular-nums {{ row.status == 'expired' ? 'text-danger' : (row.status == 'soon' ? 'text-warn' : 'text-muted') }}">
-                                {{ row.status == 'expired' ? 'expired ' : (row.status == 'soon' ? 'expires ' : '') }}{{ row.ExpireDate ?: '—' }}
-                            </span>
+                    <li data-record>
+                        <div class="record-top">
+                            <span class="vl">{{ row.VLNumber }}</span>
+                            {% if row.status == 'expired' %}
+                                <span class="badge badge-danger">Expired {{ row.ExpireDate }}</span>
+                            {% elseif row.status == 'soon' %}
+                                <span class="badge badge-warn">Expires {{ row.ExpireDate }}</span>
+                            {% else %}
+                                <span class="expiry text-muted">{{ row.ExpireDate ?: '—' }}</span>
+                            {% endif %}
                         </div>
-                        <p class="mt-1 font-medium">{{ row.CompanyName }}</p>
-                        <p class="mt-1 text-[13px] leading-relaxed whitespace-pre-line text-ink-2">{{ row.Address1 }}</p>
-                        <p class="mt-2 font-mono text-[11px] text-muted">
-                            {{ row.VLFileNumber }} · {{ type_parts[0]|split(',')|join(' · ') }}{% if type_parts[1] is defined %} excl. {{ type_parts[1]|split(',')|join(', ') }}{% endif %} · {{ row.District|title }}
+                        <p class="record-name">{{ row.CompanyName }}</p>
+                        <p class="record-address address">{{ row.Address1 }}</p>
+                        <p class="record-meta sub mono">
+                            {{ row.VLFileNumber }} · {{ type_parts[0]|split(',')|join(' · ') }}{% if type_parts[1] is defined %} excl. {{ type_parts[1]|split(',')|join(', ') }}{% endif %}{% if row.District %} · {{ row.District|title }}{% endif %}
                         </p>
                     </li>
                 {% endfor %}
             </ul>
-            <p data-no-match class="px-5 py-12 text-center text-muted" hidden>No licences match that filter.</p>
+            <p data-no-match class="empty" hidden>No licences match that filter.</p>
         {% endif %}
     </section>
 </div>

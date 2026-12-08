@@ -78,7 +78,6 @@ To refresh the town table, download the sources named at the top of
   whose pages are rendered to images for the vision model. Without them, PDFs fail with a clear message.
 - To read old **`.doc`** files: macOS's built-in `textutil`, or LibreOffice / antiword on Linux
   (`apt install antiword`). Without one, `.doc` files fail with a clear message; `.docx` needs nothing extra.
-- Node.js only if you change the UI styles
 
 ## Getting started
 
@@ -209,7 +208,6 @@ Retry policy (`licences.queue.max_attempts`, `retry_after`, `stale_after`) and t
 | `php runway licences:process` | Process the queue once, then exit |
 | `php runway licences:work` | Run the queue worker continuously (`--sleep`, `--max-runtime`) |
 | `composer check` | Run the tests (PHPUnit) and static analysis (PHPStan level 8) |
-| `npm run build` | Rebuild the UI stylesheet and fonts after changing views |
 
 ## Project structure
 
@@ -239,15 +237,14 @@ app/
   views/         Twig templates
 docs/            API.md: REST API and Power Automate guide
 migrations/      SQL migrations (SQLite + MySQL pairs)
-public/          web root: index.php, built CSS, fonts, JS
-resources/css/   Tailwind source
+public/          web root: index.php, CSS, fonts, JS (plain files, no build step)
 resources/data/  Town-to-district table and the script that builds it
 storage/licences incoming/, processed/, Master_Licences.xlsx (not committed)
 tests/           PHPUnit tests
 ```
 
-Built with [Flight](https://docs.flightphp.com) (PHP micro-framework), Twig, PhpSpreadsheet,
-Tailwind CSS and [Ollama](https://ollama.com).
+Built with [Flight](https://docs.flightphp.com) (PHP micro-framework), Twig, PhpSpreadsheet
+and [Ollama](https://ollama.com).
 
 Town-to-district data: [GeoNames](https://www.geonames.org) postal codes (CC BY 4.0) and
 [sri-lanka-provinces-districts-cities](https://github.com/madurapa/sri-lanka-provinces-districts-cities) (MIT).
@@ -256,12 +253,10 @@ Town-to-district data: [GeoNames](https://www.geonames.org) postal codes (CC BY 
 
 ```bash
 composer check        # tests + static analysis; run after any PHP / Twig change
-npm install           # once, for UI work
-npm run build         # copy fonts + build public/assets/app.css
-npm run dev:css       # rebuild the CSS on save
 ```
 
-`public/assets/app.css` and the fonts are committed, so servers do not need Node.
+The UI is plain HTML (Twig) and hand-written CSS in `public/assets/app.css`: edit it and reload,
+there is no front-end build step. It follows the system light / dark setting.
 
 ## Security
 

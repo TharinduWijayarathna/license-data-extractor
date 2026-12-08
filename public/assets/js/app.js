@@ -3,7 +3,7 @@
 (function () {
     'use strict';
 
-    var ALLOWED = /\.(docx|pdf)$/i;
+    var ALLOWED = /\.(docx?|pdf)$/i;
 
     function bytesLabel(size) {
         return size >= 1048576 ? (size / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(size / 1024)) + ' KB';
@@ -29,20 +29,21 @@
             Array.prototype.forEach.call(input.files, function (file) {
                 var bad = !ALLOWED.test(file.name) || (maxBytes && file.size > maxBytes);
                 var item = document.createElement('li');
-                item.className = 'flex items-center justify-between gap-3 text-[12px] ' +
-                    (bad ? 'text-danger' : 'text-ink-2');
+                if (bad) {
+                    item.className = 'is-bad';
+                }
                 var name = document.createElement('span');
-                name.className = 'truncate';
+                name.className = 'file-name';
                 name.textContent = file.name;
                 var size = document.createElement('span');
-                size.className = 'shrink-0 font-mono text-[11px] text-faint';
+                size.className = 'meta';
                 size.textContent = bytesLabel(file.size);
                 item.appendChild(name);
                 item.appendChild(size);
                 list.appendChild(item);
 
                 if (!ALLOWED.test(file.name)) {
-                    problems.push(file.name + ': only .docx and .pdf files are accepted.');
+                    problems.push(file.name + ': only .docx, .doc and .pdf files are accepted.');
                 } else if (maxBytes && file.size > maxBytes) {
                     problems.push(file.name + ': larger than ' + bytesLabel(maxBytes) + '.');
                 }
