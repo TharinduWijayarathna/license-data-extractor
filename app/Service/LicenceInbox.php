@@ -12,8 +12,8 @@ use RuntimeException;
  */
 final class LicenceInbox
 {
-    /** Leading bytes of each accepted type (.docx is a ZIP container). */
-    private const SIGNATURES = ['pdf' => '%PDF-', 'docx' => "PK\x03\x04"];
+    /** Leading bytes of each accepted type (.docx is a ZIP container, .doc an OLE2 compound file). */
+    private const SIGNATURES = ['pdf' => '%PDF-', 'docx' => "PK\x03\x04", 'doc' => "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"];
 
     /** @var string */
     private $dir;
@@ -81,13 +81,13 @@ final class LicenceInbox
 
         $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
         if (!isset(self::SIGNATURES[$extension])) {
-            throw new RuntimeException("{$name}: only .docx and .pdf files are accepted.");
+            throw new RuntimeException("{$name}: only .docx, .doc and .pdf files are accepted.");
         }
         if ($size <= 0 || $size > $this->maxBytes) {
             throw new RuntimeException(sprintf('%s: file must be under %d MB.', $name, intdiv($this->maxBytes, 1048576)));
         }
 
-        $head = (string) @file_get_contents($tmpPath, false, null, 0, 5);
+        $head = (string) @file_get_contents($tmpPath, false, null, 0, strlen(self::SIGNATURES[$extension]));
         if (strpos($head, self::SIGNATURES[$extension]) !== 0) {
             throw new RuntimeException("{$name}: file content is not a valid .{$extension}.");
         }

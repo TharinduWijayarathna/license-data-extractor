@@ -69,7 +69,7 @@ class LicenceController
                 return in_array($row['status'], ['expired', 'soon'], true);
             })),
             'expiry_warning_days' => self::EXPIRY_WARNING_DAYS,
-            'model' => (string) $this->config->get('gemini.model', ''),
+            'model' => $this->register->extractionModel(),
             'exists' => $exists,
             'updated_at' => $exists ? (int) filemtime($path) : null,
             'pending' => $this->register->documents(),
@@ -78,7 +78,7 @@ class LicenceController
             'max_attempts' => $queue !== null ? $queue->maxAttempts() : 0,
             'now' => time(),
             'max_upload_mb' => intdiv($this->register->inbox()->maxBytes(), 1048576),
-            'has_api_key' => $this->register->hasGeminiKey(),
+            'extraction_ready' => $this->register->isExtractionConfigured(),
             'activity' => $this->recentLog(),
             'flash' => is_array($flash) ? $flash : null,
         ]);
@@ -104,13 +104,13 @@ class LicenceController
         }
 
         if ($stored === [] && $errors === []) {
-            $errors[] = 'Choose at least one .docx or .pdf file to upload.';
+            $errors[] = 'Choose at least one .docx, .doc or .pdf file to upload.';
         }
 
         $messages = [];
         if ($stored !== []) {
             $queue = $this->register->queue();
-            if ($queue !== null && $this->register->hasGeminiKey()) {
+            if ($queue !== null && $this->register->isExtractionConfigured()) {
                 $queue->sync($stored);
                 $messages[] = count($stored) . ' document(s) queued. ' . $this->dispatch();
             } else {
@@ -122,8 +122,8 @@ class LicenceController
 
     public function process(): void
     {
-        if (!$this->register->hasGeminiKey()) {
-            $this->redirectWithFlash('error', ['GEMINI_API_KEY is not set. Add it to .env and reload.']);
+        if (!$this->register->isExtractionConfigured()) {
+            $this->redirectWithFlash('error', ['OLLAMA_MODEL is not set. Add it to .env and reload.']);
             return;
         }
 
@@ -138,7 +138,7 @@ class LicenceController
 
         // No database: process synchronously within this request
 
-        // One Gemini call per document; allow a long batch to finish
+        // One model API call per document; allow a long batch to finish
         set_time_limit(0);
 
         try {

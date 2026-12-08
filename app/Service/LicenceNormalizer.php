@@ -10,9 +10,12 @@ use DateTimeImmutable;
  * Applies the extraction business rules deterministically to the raw
  * fields returned by the AI extractor, so formatting never depends on the model.
  *
- * Raw input keys (see GeminiLicenceExtractor::RESPONSE_SCHEMA):
+ * Raw input keys (see OllamaLicenceExtractor::FIELDS):
  *   VLFileNumber, VLNumber, CompanyName, Addresses[], EffectiveDate,
  *   ExpireDate, Wired, Wireless, Exclusions[], Districts[]
+ * plus the optional DistrictsVerified flag (false = not confirmed) and DistrictsSource
+ * ('towns' = from a town only one town list knows; otherwise the model's guess)
+ * and optional Warnings (strings from LicenceTextFacts, passed on as they are).
  */
 final class LicenceNormalizer
 {
@@ -54,6 +57,10 @@ final class LicenceNormalizer
                 : 'No effective date found; used printed expiry date';
         }
 
+        foreach (self::strList($raw['Warnings'] ?? []) as $warning) {
+            $this->warnings[] = $warning;
+        }
+
         return new LicenceRecord(
             $fileNumber,
             $vlNumber,
@@ -65,7 +72,11 @@ final class LicenceNormalizer
                 !empty($raw['Wireless']),
                 self::strList($raw['Exclusions'] ?? [])
             ),
-            $this->buildDistrict(self::strList($raw['Districts'] ?? []))
+            $this->buildDistrict(
+                self::strList($raw['Districts'] ?? []),
+                ($raw['DistrictsVerified'] ?? true) !== false,
+                ($raw['DistrictsSource'] ?? '') === 'towns'
+            )
         );
     }
 
@@ -204,14 +215,17 @@ final class LicenceNormalizer
     /**
      * Rule 7: block capitals, deduplicated, sorted, ", " separated.
      *
+     * Districts that are not confirmed (DistrictsVerified false) are kept but
+     * flagged: small models often get them wrong, and a town only one town
+     * list knows may be misplaced.
+     *
      * @param array<int,string> $districts
      */
-    private function buildDistrict(array $districts): string
+    private function buildDistrict(array $districts, bool $verified = true, bool $fromTownList = false): string
     {
         $clean = [];
         foreach ($districts as $district) {
-            $district = strtoupper(self::cleanText($district));
-            $district = trim((string) preg_replace('/\s+DISTRICT$/', '', $district));
+            $district = self::districtName(self::cleanText($district));
             if ($district === '') {
                 continue;
             }
@@ -224,7 +238,24 @@ final class LicenceNormalizer
         $names = array_keys($clean);
         sort($names, SORT_STRING);
 
+        if (!$verified && $names !== []) {
+            $this->warnings[] = ($fromTownList ? 'District from a town in only one town list (' : 'District guessed by the model (')
+                . implode(', ', $names) . '); please check it';
+        }
+
         return implode(', ', $names);
+    }
+
+    /**
+     * "Colombo 11", "COLOMBO-03" and "Matara District" name the districts
+     * COLOMBO and MATARA: drop the postal zone number and the word DISTRICT.
+     */
+    public static function districtName(string $value): string
+    {
+        $value = strtoupper(trim($value));
+        $value = trim((string) preg_replace('/\s+DISTRICT$/', '', $value));
+
+        return trim((string) preg_replace('/[\s-]*\d+$/', '', $value));
     }
 
     /**

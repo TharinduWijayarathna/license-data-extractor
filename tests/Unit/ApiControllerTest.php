@@ -57,7 +57,7 @@ class ApiControllerTest extends TestCase
         $this->assertSame(201, $response['status']);
         $this->assertSame(['licence one.pdf', 'scan.docx', 'pa.pdf'], $response['body']['uploaded']);
         $this->assertCount(3, $response['body']['errors']);
-        $this->assertStringContainsString('only .docx and .pdf', $response['body']['errors'][0]);
+        $this->assertStringContainsString('only .docx, .doc and .pdf', $response['body']['errors'][0]);
         $this->assertStringContainsString('base64', $response['body']['errors'][1]);
         $this->assertStringContainsString('"name" is required', $response['body']['errors'][2]);
         $this->assertSame('%PDF-1.7 one', file_get_contents($this->dir . '/incoming/licence one.pdf'));
@@ -153,12 +153,20 @@ class ApiControllerTest extends TestCase
         $this->assertSame('idle', $response['body']['status']);
     }
 
-    public function testProcessNeedsGeminiKey(): void
+    public function testProcessNeedsAnOllamaModel(): void
     {
         $response = $this->call('process', $this->config());
 
         $this->assertSame(503, $response['status']);
         $this->assertSame('extraction_not_configured', $response['body']['error']);
+        $this->assertStringContainsString('OLLAMA_MODEL', $response['body']['message']);
+    }
+
+    public function testProcessNeedsNoApiKeyForTheLocalModel(): void
+    {
+        $response = $this->call('process', $this->queueConfig());
+
+        $this->assertSame(200, $response['status']);
     }
 
     public function testDownloadWithoutWorkbookIs404(): void
@@ -172,7 +180,7 @@ class ApiControllerTest extends TestCase
     public function testWithoutDatabaseUploadedDocumentsWaitForProcess(): void
     {
         $data = $this->config()->all();
-        $data['gemini']['api_key'] = 'test-key';
+        $data['ollama']['model'] = 'qwen3.5:4b';
         $data['licences']['queue'] = ['dispatch' => 'none'];
         $config = new Config($data);
         touch($this->dir . '/incoming/a.pdf');
@@ -307,7 +315,7 @@ class ApiControllerTest extends TestCase
         QueueDatabase::create('sqlite:' . $this->dir . '/queue.sqlite');
 
         $data = $this->config()->all();
-        $data['gemini']['api_key'] = 'test-key';
+        $data['ollama']['model'] = 'qwen3.5:4b';
         $data['database'] = ['driver' => 'sqlite', 'file_path' => $this->dir . '/queue.sqlite'];
         $data['licences']['queue'] = ['dispatch' => 'none'];
 
@@ -318,7 +326,7 @@ class ApiControllerTest extends TestCase
     {
         return new Config([
             'app' => ['base_url' => '/'],
-            'gemini' => ['api_key' => ''],
+            'ollama' => ['model' => ''],
             'licences' => [
                 'incoming_dir' => $this->dir . '/incoming',
                 'processed_dir' => $this->dir . '/processed',

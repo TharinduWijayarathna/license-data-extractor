@@ -10,7 +10,7 @@ use Throwable;
  * Runs queued extraction jobs through the agent.
  *
  * Callers hold the agent's processor lock while draining, so only one worker
- * talks to Gemini at a time (keeps within free-tier rate limits).
+ * talks to Ollama at a time (a local model handles one document at a time best).
  */
 final class LicenceWorker
 {
@@ -107,8 +107,9 @@ final class LicenceWorker
 
             return ['status' => 'processed', 'added' => $result['added'], 'duplicates' => $result['duplicates']];
         } catch (Throwable $e) {
-            // A deleted document can never succeed; anything else gets retried with back-off
-            $retrying = $this->queue->fail($job['id'], $job['attempts'], $e->getMessage(), $missing);
+            // A deleted or unreadable document can never succeed; anything else gets retried with back-off
+            $permanent = $missing || $e instanceof UnreadableDocumentException;
+            $retrying = $this->queue->fail($job['id'], $job['attempts'], $e->getMessage(), $permanent);
             $this->agent->log(
                 $retrying ? 'WARN' : 'ERROR',
                 $job['file_name'] . ': ' . $e->getMessage()

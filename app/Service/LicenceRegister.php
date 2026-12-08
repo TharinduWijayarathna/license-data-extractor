@@ -76,9 +76,14 @@ class LicenceRegister
         return (string) $this->config->get('licences.master_xlsx', '');
     }
 
-    public function hasGeminiKey(): bool
+    public function isExtractionConfigured(): bool
     {
-        return LicenceAgentFactory::hasApiKey($this->config);
+        return LicenceAgentFactory::isConfigured($this->config);
+    }
+
+    public function extractionModel(): string
+    {
+        return LicenceAgentFactory::model($this->config);
     }
 
     /**
@@ -195,7 +200,7 @@ class LicenceRegister
     }
 
     /**
-     * Delete the .docx / .pdf documents (and Word "~$" lock files) in a folder.
+     * Delete the .docx / .doc / .pdf documents (and Word "~$" lock files) in a folder.
      * Dotfiles such as the processor lock are left alone.
      */
     private function deleteDocuments(string $dir): int

@@ -10,6 +10,7 @@ use App\Service\LicenceNormalizer;
 use App\Service\LicenceQueue;
 use App\Service\LicenceWorker;
 use App\Service\MasterWorkbook;
+use App\Service\UnreadableDocumentException;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Tests\Support\QueueDatabase;
@@ -97,6 +98,19 @@ class LicenceWorkerTest extends TestCase
 
         $this->assertSame(1, $summary['retrying']);
         $this->assertSame('queued', $queue->activeJobs()['bad.pdf']['status']);
+    }
+
+    public function testUnreadableDocumentFailsWithoutRetrying(): void
+    {
+        touch($this->root . '/incoming/scan.pdf');
+        [$agent, $queue] = $this->build(['scan.pdf' => new UnreadableDocumentException('Is Ghostscript installed?')]);
+
+        $summary = (new LicenceWorker($agent, $queue))->drain();
+
+        $this->assertSame(1, $summary['failed']);
+        $this->assertSame(0, $summary['retrying']);
+        $this->assertSame('failed', $queue->activeJobs()['scan.pdf']['status']);
+        $this->assertStringContainsString('ERROR scan.pdf: Is Ghostscript installed?', (string) file_get_contents($this->root . '/agent.log'));
     }
 
     public function testDeletedDocumentFailsWithoutRetrying(): void

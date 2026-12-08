@@ -37,14 +37,17 @@ return [
         // null = system temp /flight_sessions (see flightphp/session docs)
         'save_path' => null,
     ],
-    'gemini' => [
-        // Secret: set GEMINI_API_KEY in .env (free key from aistudio.google.com).
-        'api_key' => '',
-        // Pinned stable model (avoid "-latest" aliases so results don't drift)
-        'model' => 'gemini-3.8-flash',
-        // Gemini 3+: minimal | low | medium | high. "low" is fast and accurate for extraction.
-        'thinking_level' => 'low',
-        'timeout' => 120,
+    'ollama' => [
+        // Local model server (ollama.com); override with OLLAMA_BASE_URL / OLLAMA_MODEL in .env.
+        'base_url' => 'http://localhost:11434',
+        // Must be pulled first (`ollama pull qwen3.5:4b`) and read images to handle PDFs.
+        'model' => 'qwen3.5:4b',
+        // Thinking mode is much slower and small models can loop; off is fast and accurate enough.
+        'think' => false,
+        // Context window in tokens (num_ctx); long or multi-page documents may need more.
+        'context_length' => 8192,
+        // Seconds per document; the first call also loads the model into memory.
+        'timeout' => 300,
     ],
     'licences' => [
         // Storage locations; override in .env (LICENCE_*) when deploying.

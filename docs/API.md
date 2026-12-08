@@ -3,7 +3,7 @@
 This API lets another program (for example a **Microsoft Power Automate** flow) do what you would
 otherwise do by hand on the dashboard:
 
-1. **Upload** licence documents (`.pdf` / `.docx`), one at a time or many at once.
+1. **Upload** licence documents (`.pdf` / `.docx` / `.doc`), one at a time or many at once.
 2. **Start processing** them.
 3. **Check the status** until processing is finished.
 4. **Download** the finished Excel workbook (`Master_Licences.xlsx`).
@@ -47,7 +47,7 @@ You need three things from whoever runs the server:
 |---|---|---|
 | **Base URL** | `https://licences.example.com` | Must be reachable from the internet over **HTTPS** if you use Power Automate (it runs in Microsoft's cloud and cannot reach `localhost` or a private network). |
 | **API key** | `3f9c1a…e7b2` (64 characters) | A secret password for programs. Treat it like a password. |
-| A working **Gemini key** on the server | — | The administrator sets this up; without it, step 2 fails with `extraction_not_configured`. |
+| A working **AI model** (Ollama) on the server | — | The administrator sets this up; without `OLLAMA_MODEL`, step 2 fails with `extraction_not_configured`. |
 
 ### For the administrator: turning the API on
 
@@ -130,7 +130,7 @@ Puts one or more documents into the inbox. **It does not process them yet**; tha
 
 Rules for each file:
 
-- Only `.pdf` and `.docx` (old `.doc` files are not accepted; save them as `.docx` first).
+- Only `.pdf`, `.docx` and old Word `.doc` files.
 - At most **20 MB** per file (the administrator can change this).
 - The file content must really be a PDF / Word file; a renamed file is rejected.
 - If a file with the same name is already waiting, the new one is saved as `name (2).pdf`.
@@ -174,11 +174,13 @@ Also accepted, so you can pass data from other connectors without reshaping it:
 
 ### Option B: multipart/form-data (normal file upload)
 
-Send the files as form fields. Any field name works; use `files` for clarity:
+Send the files as form fields. Any field name works, but when you send **several files under the
+same name, end it with `[]`** (`files[]`). Without the brackets PHP keeps only the last file and
+the others are silently dropped (the answer then lists just one name in `uploaded`):
 
 ```bash
 curl -H "X-API-Key: $KEY" \
-     -F "files=@0881-26-R.pdf" -F "files=@0470-26-R.docx" \
+     -F "files[]=@0881-26-R.pdf" -F "files[]=@0470-26-R.docx" \
      https://licences.example.com/api/v1/documents
 ```
 
@@ -200,7 +202,7 @@ listed in `errors` with the reason, and the good files are still saved:
 ```json
 {
   "uploaded": ["0881-26-R.pdf"],
-  "errors": ["image001.png: only .docx and .pdf files are accepted."],
+  "errors": ["image001.png: only .docx, .doc and .pdf files are accepted."],
   "message": "1 document(s) uploaded, 1 rejected. Call POST /api/v1/process to start processing."
 }
 ```
@@ -218,7 +220,9 @@ listed in `errors` with the reason, and the good files are still saved:
 POST /api/v1/process
 ```
 
-No body needed. Starts extracting **every** document that is waiting and returns straight away;
+Send an **empty body** (the content is ignored). A `POST` with no body at all can be blocked by the
+host's firewall with an HTML `403 Forbidden` page before it reaches the API, so use `curl -d ""`, or
+`{}` as the body in Power Automate. Starts extracting **every** document that is waiting and returns straight away;
 the work continues in the background (about 3 seconds per document, longer for big scans).
 
 ### Answer
@@ -241,7 +245,7 @@ Calling this twice is harmless: documents that are already queued are not queued
 
 | Status | `error` | Meaning |
 |---|---|---|
-| 503 | `extraction_not_configured` | The server has no Gemini key. Ask the administrator. |
+| 503 | `extraction_not_configured` | The server has no AI model configured (`OLLAMA_MODEL`). Ask the administrator. |
 | 500 | `processor_not_started` | Documents are queued but the server could not start working on them. Ask the administrator. |
 
 ---
@@ -337,7 +341,7 @@ Clears the whole app so it is like a fresh install:
 | The job queue | every job, whatever its state |
 | The activity log | the **Activity** list on the dashboard |
 
-Settings, API keys and the Gemini key are **not** touched.
+Settings, API keys and the AI keys are **not** touched.
 
 To make sure nobody resets by accident, the request **must** contain this body
 (header `Content-Type: application/json`):
@@ -386,7 +390,7 @@ Documents that are only *queued* (not yet being extracted) do not block a reset;
 | 503 | `api_disabled` | any | The server has no API keys configured; the API is switched off. |
 | 400 | `no_files` | upload | No files in the request. |
 | 422 | `invalid_files` | upload | Every file was rejected; see `errors`. |
-| 503 | `extraction_not_configured` | process | No Gemini key on the server. |
+| 503 | `extraction_not_configured` | process | No AI key on the server. |
 | 500 | `processor_not_started` | process | Background processing could not be started. |
 | 409 | `processing_not_started` | workbook | Uploaded documents are waiting for `POST /process`. |
 | 409 | `still_processing` | workbook | Not finished yet; try again later. |
@@ -450,7 +454,7 @@ Also add a variable `BaseUrl` (String) with a value like `https://licences.examp
 Emails often contain logos or signature images; those are simply rejected (listed in `errors`) and
 the PDFs / Word files are still uploaded. If an email contains *only* images the API answers 422 and
 the action fails. To avoid that, add a **Filter array** before **Select** keeping attachments whose
-name ends with `.pdf` or `.docx`, and skip the rest of the flow when nothing is left.
+name ends with `.pdf`, `.docx` or `.doc`, and skip the rest of the flow when nothing is left.
 
 **Files from SharePoint instead of email?** Use *Get file content* and, in the HTTP body:
 
@@ -470,7 +474,7 @@ Add an **HTTP** action, rename it **Start processing**:
 | Method | `POST` |
 | URI | `@{variables('BaseUrl')}/process` |
 | Headers | `X-API-Key` → `@{variables('ApiKey')}` |
-| Body | *(leave empty)* |
+| Body | `{}` (any non-empty body works; a POST with no body at all can be blocked by the host firewall) |
 
 ### Step 4: wait until it is ready
 
@@ -546,6 +550,7 @@ because a reset clears it for everyone.
 | 422 `invalid_files` | Only images / unsupported files were sent. Filter attachments (see step 2). |
 | Do until stops after an hour with `ready` still false | Something is stuck; open the dashboard and look at the **Activity** log. |
 | 409 `processing_not_started` | The **Start processing** step was skipped or failed. |
+| HTML "403 Forbidden" page (LiteSpeed) instead of JSON | The request never reached the app: the host's firewall blocks a `POST` with no body / no `Content-Length`. Send an empty body (`curl -d ""`); in Power Automate leave the Body as `{}`. |
 | 400 `confirmation_required` on reset | Body must be exactly `{ "confirm": "RESET" }` and the `Content-Type: application/json` header must be set. |
 | Downloaded file will not open | Make sure you use the action's `Body` as file content, not a `string(...)` of it. |
 
@@ -565,10 +570,11 @@ URL="https://licences.example.com/api/v1"
 curl -H "X-API-Key: $KEY" "$URL/status"
 
 # 1. Upload two files
-curl -H "X-API-Key: $KEY" -F "files=@licence1.pdf" -F "files=@licence2.docx" "$URL/documents"
+curl -H "X-API-Key: $KEY" -F "files[]=@licence1.pdf" -F "files[]=@licence2.docx" "$URL/documents"
 
-# 2. Start processing
-curl -X POST -H "X-API-Key: $KEY" "$URL/process"
+# 2. Start processing (the empty -d "" matters: the server's firewall rejects
+#    a POST that has no body at all with an HTML "403 Forbidden" page)
+curl -X POST -H "X-API-Key: $KEY" -d "" "$URL/process"
 
 # 3. Check progress (repeat until "ready": true)
 curl -H "X-API-Key: $KEY" "$URL/status"

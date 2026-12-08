@@ -79,6 +79,44 @@ class LicenceNormalizerTest extends TestCase
         $this->assertCount(2, $normalizer->warnings());
     }
 
+    public function testWarnsWhenTheModelGuessedTheDistrict(): void
+    {
+        $base = ['VLNumber' => '0882/26/N', 'EffectiveDate' => '03/10/2026', 'Districts' => ['KALUTARA']];
+
+        $guessed = new LicenceNormalizer();
+        $record = $guessed->normalize($base + ['DistrictsVerified' => false]);
+        $this->assertSame('KALUTARA', $record->district);
+        $this->assertSame(['District guessed by the model (KALUTARA); please check it'], $guessed->warnings());
+
+        $verified = new LicenceNormalizer();
+        $verified->normalize($base + ['DistrictsVerified' => true]);
+        $this->assertSame([], $verified->warnings());
+
+        $townList = new LicenceNormalizer();
+        $townList->normalize($base + ['DistrictsVerified' => false, 'DistrictsSource' => 'towns']);
+        $this->assertSame(['District from a town in only one town list (KALUTARA); please check it'], $townList->warnings());
+
+        $none = new LicenceNormalizer();
+        $none->normalize(['Districts' => [], 'DistrictsVerified' => false, 'EffectiveDate' => '03/10/2026']);
+        $this->assertSame([], $none->warnings());
+    }
+
+    public function testPassesOnWarningsFromTheTextRules(): void
+    {
+        $normalizer = new LicenceNormalizer();
+        $normalizer->normalize(['EffectiveDate' => '03/10/2026', 'Warnings' => ['Check the attachment']]);
+
+        $this->assertSame(['Check the attachment'], $normalizer->warnings());
+    }
+
+    public function testDistrictNameDropsPostalZoneAndSuffix(): void
+    {
+        $this->assertSame('COLOMBO', LicenceNormalizer::districtName('Colombo 11'));
+        $this->assertSame('COLOMBO', LicenceNormalizer::districtName('COLOMBO-03'));
+        $this->assertSame('MATARA', LicenceNormalizer::districtName('Matara District'));
+        $this->assertSame('NUWARA ELIYA', LicenceNormalizer::districtName('NUWARA ELIYA'));
+    }
+
     public function testParseDateRejectsInvalidDates(): void
     {
         $this->assertNull(LicenceNormalizer::parseDate('31/02/2026'));

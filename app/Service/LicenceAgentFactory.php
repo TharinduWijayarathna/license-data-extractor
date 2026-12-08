@@ -14,18 +14,12 @@ use App\Utils\DatabaseFactory;
 final class LicenceAgentFactory
 {
     /**
-     * @throws \RuntimeException When GEMINI_API_KEY is missing
+     * @throws \RuntimeException When no model is configured
      */
     public static function fromConfig(Config $config): LicenceAgent
     {
         return new LicenceAgent(
-            new GeminiLicenceExtractor(
-                (string) $config->get('gemini.api_key', ''),
-                (string) $config->get('gemini.model', 'gemini-3.8-flash'),
-                (int) $config->get('gemini.timeout', 120),
-                new DocxTextExtractor(),
-                (string) $config->get('gemini.thinking_level', 'low')
-            ),
+            self::extractor($config),
             new LicenceNormalizer(),
             (string) $config->get('licences.incoming_dir'),
             (string) $config->get('licences.processed_dir'),
@@ -67,8 +61,42 @@ final class LicenceAgentFactory
         );
     }
 
-    public static function hasApiKey(Config $config): bool
+    /**
+     * @throws \RuntimeException When no model is configured
+     */
+    public static function extractor(Config $config): OllamaLicenceExtractor
     {
-        return trim((string) $config->get('gemini.api_key', '')) !== '';
+        return new OllamaLicenceExtractor(
+            self::baseUrl($config),
+            self::model($config),
+            (int) $config->get('ollama.timeout', 300),
+            new DocxTextExtractor(),
+            new PdfPageRenderer(),
+            (bool) $config->get('ollama.think', false),
+            (int) $config->get('ollama.context_length', 8192)
+        );
+    }
+
+    /**
+     * The Ollama model documents are read with.
+     */
+    public static function model(Config $config): string
+    {
+        return trim((string) $config->get('ollama.model', OllamaLicenceExtractor::DEFAULT_MODEL));
+    }
+
+    public static function baseUrl(Config $config): string
+    {
+        $url = trim((string) $config->get('ollama.base_url', ''));
+
+        return $url === '' ? OllamaLicenceExtractor::DEFAULT_BASE_URL : $url;
+    }
+
+    /**
+     * Extraction needs nothing secret, only a model name.
+     */
+    public static function isConfigured(Config $config): bool
+    {
+        return self::model($config) !== '';
     }
 }

@@ -14,7 +14,7 @@ use ZipArchive;
  * Pulls readable text out of a .docx (headers + body), keeping table rows on
  * one line with " | " between cells so the AI can see the field layout.
  *
- * Gemini does not accept .docx uploads directly, so Word files are sent as text.
+ * Models cannot read .docx files directly, so Word files are sent to Ollama as text.
  */
 final class DocxTextExtractor
 {
